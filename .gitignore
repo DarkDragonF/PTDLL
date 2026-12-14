@@ -1,0 +1,38 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.Python
+.venv/
+venv/
+env/
+.pytest_cache/
+
+# Dữ liệu & file nén (KHÔNG đẩy lên Git)
+data/raw/*
+!data/raw/.gitkeep
+data/staged/*
+!data/staged/.gitkeep
+*.csv
+*.tsv
+*.zip
+*.gz
+
+# Kết quả trung gian & mô hình lớn kéo từ HDFS
+outputs/hdfs_exports/*
+!outputs/hdfs_exports/.gitkeep
+*.parquet
+*.parquet/
+models/
+
+# Giữ lại bảng và hình nhẹ trong outputs/figures và outputs/tables nếu nhóm thống nhất commit
+# (bỏ chú thích nếu không muốn commit ảnh/bảng)
+# outputs/figures/*.png
+# outputs/tables/*.csv
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log

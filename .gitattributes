@@ -1,0 +1,11 @@
+# Ép dùng LF để tránh lỗi $'\r': command not found trong Docker/Linux
+* text=auto eol=lf
+*.sh text eol=lf
+*.py text eol=lf
+*.xml text eol=lf
+*.conf text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.env text eol=lf
+*.md text eol=lf
+Dockerfile text eol=lf
