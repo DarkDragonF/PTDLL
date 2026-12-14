@@ -1,52 +1,74 @@
-# Khung Docker Compose cho cụm Hadoop 3.3.6 (HDFS + YARN) + Spark 3.5.3 Client
-# TV1 hoàn thiện image/tag phù hợp kiến trúc máy nhóm (x86_64 hoặc ARM64) và kiểm tra port.
+# Cụm Hadoop 3.3.6 (HDFS + YARN) + Spark 3.5.3 Client dùng chung 1 unified image
+# Mặc định dùng Profile B (16 GB RAM: ./configs/yarn-site.xml & ./configs/spark-defaults.conf).
+# Với máy 8 GB RAM (Profile A), truyền biến môi trường:
+#   YARN_SITE_XML=./configs/profiles/8gb/yarn-site.xml
+#   SPARK_DEFAULTS_CONF=./configs/profiles/8gb/spark-defaults.conf
+
+x-cluster-image: &cluster-image
+  image: stacksample-hadoop-spark:3.5.3
+  build:
+    context: .
+    dockerfile: ./docker/spark-client/Dockerfile
 
 services:
   namenode:
-    image: apache/hadoop:3.3.6
+    <<: *cluster-image
     container_name: namenode
     hostname: namenode
     command: ["hdfs", "namenode"]
     env_file:
       - ./docker/hadoop-base.env
-    environment:
-      - ENSURE_NAMENODE_DIR=/tmp/hadoop-root/dfs/name
     ports:
       - "9870:9870"
       - "9000:9000"
     volumes:
-      - hadoop_namenode:/tmp/hadoop-root/dfs/name
+      - hadoop_namenode:/hadoop/dfs/name
       - ./configs/core-site.xml:/opt/hadoop/etc/hadoop/core-site.xml:ro
       - ./configs/hdfs-site.xml:/opt/hadoop/etc/hadoop/hdfs-site.xml:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:9870 >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
     networks:
       - hadoop-net
 
   datanode:
-    image: apache/hadoop:3.3.6
+    <<: *cluster-image
     container_name: datanode
     hostname: datanode
     command: ["hdfs", "datanode"]
     depends_on:
-      - namenode
+      namenode:
+        condition: service_healthy
     env_file:
       - ./docker/hadoop-base.env
     ports:
       - "9864:9864"
     volumes:
-      - hadoop_datanode:/tmp/hadoop-root/dfs/data
+      - hadoop_datanode:/hadoop/dfs/data
       - ./configs/core-site.xml:/opt/hadoop/etc/hadoop/core-site.xml:ro
       - ./configs/hdfs-site.xml:/opt/hadoop/etc/hadoop/hdfs-site.xml:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:9864 >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
     networks:
       - hadoop-net
 
   resourcemanager:
-    image: apache/hadoop:3.3.6
+    <<: *cluster-image
     container_name: resourcemanager
     hostname: resourcemanager
     command: ["yarn", "resourcemanager"]
     depends_on:
-      - namenode
-      - datanode
+      namenode:
+        condition: service_healthy
+      datanode:
+        condition: service_healthy
     env_file:
       - ./docker/hadoop-base.env
     ports:
@@ -54,18 +76,25 @@ services:
     volumes:
       - ./configs/core-site.xml:/opt/hadoop/etc/hadoop/core-site.xml:ro
       - ./configs/hdfs-site.xml:/opt/hadoop/etc/hadoop/hdfs-site.xml:ro
-      - ./configs/yarn-site.xml:/opt/hadoop/etc/hadoop/yarn-site.xml:ro
+      - ${YARN_SITE_XML:-./configs/yarn-site.xml}:/opt/hadoop/etc/hadoop/yarn-site.xml:ro
       - ./configs/mapred-site.xml:/opt/hadoop/etc/hadoop/mapred-site.xml:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8088/ws/v1/cluster/info >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
     networks:
       - hadoop-net
 
   nodemanager:
-    image: apache/hadoop:3.3.6
+    <<: *cluster-image
     container_name: nodemanager
     hostname: nodemanager
     command: ["yarn", "nodemanager"]
     depends_on:
-      - resourcemanager
+      resourcemanager:
+        condition: service_healthy
     env_file:
       - ./docker/hadoop-base.env
     ports:
@@ -73,35 +102,39 @@ services:
     volumes:
       - ./configs/core-site.xml:/opt/hadoop/etc/hadoop/core-site.xml:ro
       - ./configs/hdfs-site.xml:/opt/hadoop/etc/hadoop/hdfs-site.xml:ro
-      - ./configs/yarn-site.xml:/opt/hadoop/etc/hadoop/yarn-site.xml:ro
+      - ${YARN_SITE_XML:-./configs/yarn-site.xml}:/opt/hadoop/etc/hadoop/yarn-site.xml:ro
       - ./configs/mapred-site.xml:/opt/hadoop/etc/hadoop/mapred-site.xml:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8042/ws/v1/node/info >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
     networks:
       - hadoop-net
 
   spark-client:
-    build:
-      context: .
-      dockerfile: ./docker/spark-client/Dockerfile
+    <<: *cluster-image
     container_name: spark-client
     hostname: spark-client
     depends_on:
-      - namenode
-      - resourcemanager
+      namenode:
+        condition: service_healthy
+      resourcemanager:
+        condition: service_healthy
+      nodemanager:
+        condition: service_healthy
     env_file:
       - ./docker/hadoop-base.env
-    environment:
-      - HADOOP_CONF_DIR=/opt/hadoop/etc/hadoop
-      - YARN_CONF_DIR=/opt/hadoop/etc/hadoop
-      - PYTHONPATH=/workspace
     ports:
       - "4040:4040"
     volumes:
       - .:/workspace
       - ./configs/core-site.xml:/opt/hadoop/etc/hadoop/core-site.xml:ro
       - ./configs/hdfs-site.xml:/opt/hadoop/etc/hadoop/hdfs-site.xml:ro
-      - ./configs/yarn-site.xml:/opt/hadoop/etc/hadoop/yarn-site.xml:ro
+      - ${YARN_SITE_XML:-./configs/yarn-site.xml}:/opt/hadoop/etc/hadoop/yarn-site.xml:ro
       - ./configs/mapred-site.xml:/opt/hadoop/etc/hadoop/mapred-site.xml:ro
-      - ./configs/spark-defaults.conf:/opt/spark/conf/spark-defaults.conf:ro
+      - ${SPARK_DEFAULTS_CONF:-./configs/spark-defaults.conf}:/opt/spark/conf/spark-defaults.conf:ro
     tty: true
     stdin_open: true
     command: ["tail", "-f", "/dev/null"]
