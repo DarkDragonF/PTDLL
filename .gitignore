@@ -14,6 +14,7 @@ data/raw/*
 data/staged/*
 !data/staged/.gitkeep
 *.csv
+!outputs/tables/*.csv
 *.tsv
 *.zip
 *.gz
@@ -30,9 +31,15 @@ models/
 # outputs/figures/*.png
 # outputs/tables/*.csv
 
-# IDE & OS
+# IDE & OS & Temp
 .vscode/
 .idea/
 .DS_Store
 Thumbs.db
 *.log
+*.tmp
+.env
+.env.local
+spark-warehouse/
+metastore_db/
+derby.log
