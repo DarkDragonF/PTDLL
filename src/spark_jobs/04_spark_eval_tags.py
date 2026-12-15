@@ -13,7 +13,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 import time
+from pathlib import Path
 from typing import Any, Sequence
 
 import numpy as np
@@ -26,6 +28,9 @@ from sklearn.metrics import (
     v_measure_score,
 )
 from sklearn.metrics.cluster import contingency_matrix
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from src.common.paths import (
     COL_CLUSTER_ID,
@@ -141,17 +146,22 @@ def prepare_tags(tags_df: DataFrame) -> DataFrame:
 
     id_col = col_map["id"]
     tag_col = col_map["tag"]
+    raw_tag = F.trim(F.col(tag_col).cast(StringType()))
 
     return (
         tags_df.select(
             F.col(id_col).cast(LongType()).alias(COL_ID),
-            F.lower(F.trim(F.col(tag_col).cast(StringType()))).alias(COL_TAG),
+            raw_tag.alias("_raw_tag"),
         )
         .filter(
             F.col(COL_ID).isNotNull()
-            & F.col(COL_TAG).isNotNull()
-            & (F.length(F.col(COL_TAG)) > 0)
-            & (F.col(COL_TAG) != "na")
+            & F.col("_raw_tag").isNotNull()
+            & (F.length(F.col("_raw_tag")) > 0)
+            & (F.col("_raw_tag") != "NA")
+        )
+        .select(
+            F.col(COL_ID),
+            F.lower(F.col("_raw_tag")).alias(COL_TAG),
         )
         .dropDuplicates([COL_ID, COL_TAG])
     )
@@ -360,45 +370,56 @@ def run_stage4(
     raw_assignments_df = spark.read.parquet(assignments_path)
     raw_tags_df = spark.read.option("header", True).csv(tags_path)
 
-    assignments_df = prepare_assignments(raw_assignments_df).cache()
-    tags_df = prepare_tags(raw_tags_df)
+    assignments_df: DataFrame | None = None
+    joined_tags_df: DataFrame | None = None
+    try:
+        assignments_df = prepare_assignments(raw_assignments_df).cache()
+        tags_df = prepare_tags(raw_tags_df)
 
-    n_questions = assignments_df.count()
-    n_clusters = assignments_df.select(COL_CLUSTER_ID).distinct().count()
-    print(
-        f"[Stage 4] Loaded assignments: {n_questions:,} questions across "
-        f"{n_clusters} clusters (best_k={best_k})"
-    )
+        n_questions = assignments_df.count()
+        n_clusters = assignments_df.select(COL_CLUSTER_ID).distinct().count()
+        print(
+            f"[Stage 4] Loaded assignments: {n_questions:,} questions across "
+            f"{n_clusters} clusters (best_k={best_k})"
+        )
+        if n_clusters != best_k:
+            print(
+                f"[Stage 4][WARN] Số cụm thực tế ({n_clusters}) khác --best-k ({best_k})"
+            )
 
-    joined_tags_df = join_assignments_with_tags(assignments_df, tags_df).cache()
-    n_joined = joined_tags_df.count()
-    print(f"[Stage 4] Distributed Join completed: {n_joined:,} (question, tag) pairs")
+        joined_tags_df = join_assignments_with_tags(assignments_df, tags_df).cache()
+        n_joined = joined_tags_df.count()
+        print(
+            f"[Stage 4] Distributed Join completed: {n_joined:,} (question, tag) pairs"
+        )
 
-    top_tags_df = compute_cluster_top_tags(
-        assignments_df=assignments_df,
-        joined_tags_df=joined_tags_df,
-        top_n=top_n_tags,
-    )
-    top_tags_df.write.mode("overwrite").parquet(top_tags_output)
-    print(f"[Stage 4] Wrote cluster_top_tags -> {top_tags_output}")
+        top_tags_df = compute_cluster_top_tags(
+            assignments_df=assignments_df,
+            joined_tags_df=joined_tags_df,
+            top_n=top_n_tags,
+        )
+        top_tags_df.write.mode("overwrite").parquet(top_tags_output)
+        print(f"[Stage 4] Wrote cluster_top_tags -> {top_tags_output}")
 
-    sample_questions_df = compute_cluster_sample_questions(
-        assignments_df=assignments_df,
-        joined_tags_df=joined_tags_df,
-        top_n=top_n_questions,
-    )
-    sample_questions_df.write.mode("overwrite").parquet(sample_questions_output)
-    print(f"[Stage 4] Wrote cluster_sample_questions -> {sample_questions_output}")
+        sample_questions_df = compute_cluster_sample_questions(
+            assignments_df=assignments_df,
+            joined_tags_df=joined_tags_df,
+            top_n=top_n_questions,
+        )
+        sample_questions_df.write.mode("overwrite").parquet(sample_questions_output)
+        print(f"[Stage 4] Wrote cluster_sample_questions -> {sample_questions_output}")
 
-    metrics = compute_external_eval_metrics(
-        joined_tags_df=joined_tags_df,
-        proxy_tags=proxy_tags,
-    )
-    write_json_file(spark, metrics_output, metrics)
-    print(f"[Stage 4] Wrote external_eval_metrics -> {metrics_output}")
-
-    joined_tags_df.unpersist()
-    assignments_df.unpersist()
+        metrics = compute_external_eval_metrics(
+            joined_tags_df=joined_tags_df,
+            proxy_tags=proxy_tags,
+        )
+        write_json_file(spark, metrics_output, metrics)
+        print(f"[Stage 4] Wrote external_eval_metrics -> {metrics_output}")
+    finally:
+        if joined_tags_df is not None:
+            joined_tags_df.unpersist()
+        if assignments_df is not None:
+            assignments_df.unpersist()
 
     elapsed = time.perf_counter() - t_start
     print(

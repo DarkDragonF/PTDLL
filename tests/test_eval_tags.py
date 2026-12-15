@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import contextlib
 import importlib
+import io
 import json
 import tempfile
 import unittest
@@ -114,6 +116,82 @@ class TestEvalTagsSparkPipeline(unittest.TestCase):
         bad_df = self.spark.createDataFrame([(1, "Only id and title")], ["id", "title"])
         with self.assertRaises(ValueError):
             eval_tags.prepare_assignments(bad_df)
+
+    def test_prepare_tags_filters_uppercase_na_and_normalizes(self) -> None:
+        schema = StructType(
+            [
+                StructField("Id", StringType(), True),
+                StructField("Tag", StringType(), True),
+            ]
+        )
+        rows = [
+            ("1", "NA"),
+            ("1", " NA "),
+            ("1", None),
+            ("1", "   "),
+            ("1", "na"),
+            ("2", " Python "),
+            ("2", "python"),
+            ("3", "C#"),
+            (None, "java"),
+        ]
+        raw_df = self.spark.createDataFrame(rows, schema=schema)
+        cleaned = (
+            eval_tags.prepare_tags(raw_df)
+            .orderBy("id", "tag")
+            .collect()
+        )
+        self.assertEqual(
+            [(r["id"], r["tag"]) for r in cleaned],
+            [(1, "na"), (2, "python"), (3, "c#")],
+        )
+
+    def test_run_stage4_warns_when_cluster_count_differs_from_best_k(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            assignments_path = str(tmp / "cluster_assignments.parquet")
+            tags_path = str(tmp / "Tags.csv")
+            top_tags_out = str(tmp / "cluster_top_tags.parquet")
+            sample_q_out = str(tmp / "cluster_sample_questions.parquet")
+            metrics_out = str(tmp / "external_eval_metrics.json")
+
+            schema = StructType(
+                [
+                    StructField("id", LongType(), False),
+                    StructField("title", StringType(), False),
+                    StructField("cluster_id", IntegerType(), False),
+                    StructField("dist_to_centroid", DoubleType(), False),
+                ]
+            )
+            assignment_rows = [
+                (1, "Python list comprehension", 0, 0.05),
+                (2, "Java streams example", 1, 0.08),
+            ]
+            self.spark.createDataFrame(assignment_rows, schema=schema).write.mode(
+                "overwrite"
+            ).parquet(assignments_path)
+
+            Path(tags_path).write_text("Id,Tag\n1,python\n2,java\n", encoding="utf-8")
+
+            stdout_buf = io.StringIO()
+            with contextlib.redirect_stdout(stdout_buf):
+                metrics = eval_tags.run_stage4(
+                    spark=self.spark,
+                    assignments_path=assignments_path,
+                    tags_path=tags_path,
+                    top_tags_output=top_tags_out,
+                    sample_questions_output=sample_q_out,
+                    metrics_output=metrics_out,
+                    best_k=5,
+                    proxy_tags=["python", "java"],
+                )
+
+            output = stdout_buf.getvalue()
+            self.assertIn("[Stage 4][WARN]", output)
+            self.assertIn("(2)", output)
+            self.assertIn("(5)", output)
+            self.assertEqual(metrics["n_single_label_eval"], 2)
+            self.assertEqual(metrics["purity"], 1.0)
 
     def test_end_to_end_stage4_local(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
