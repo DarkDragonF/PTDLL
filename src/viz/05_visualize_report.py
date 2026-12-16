@@ -255,3 +255,80 @@ def plot_cluster_sizes(terms, output_dir):
     )
 
 
+
+def plot_tag_heatmap(tags, output_dir):
+    if tags.empty:
+        raise ValueError("No tag data available")
+
+    selected_tags = (
+        tags.groupby("tag")["tag_count"]
+        .sum()
+        .nlargest(20)
+        .index
+    )
+
+    data = tags[
+        tags["tag"].isin(selected_tags)
+    ]
+
+    matrix = data.pivot_table(
+        index="cluster_id",
+        columns="tag",
+        values="tag_ratio_in_cluster",
+        aggfunc="max"
+    )
+
+    matrix = matrix.reindex(
+        index=sorted(tags["cluster_id"].unique()),
+        columns=selected_tags
+    )
+
+    fig, ax = plt.subplots(
+        figsize=(
+            max(12, len(selected_tags) * 0.8),
+            max(6, len(matrix) * 0.6)
+        )
+    )
+
+    sns.heatmap(
+        matrix * 100,
+        cmap="Blues",
+        annot=True,
+        fmt=".1f",
+        mask=matrix.isna(),
+        vmin=0,
+        vmax=100,
+        linewidths=0.5,
+        cbar_kws={
+            "label": "Tag Ratio (%)"
+        },
+        ax=ax
+    )
+
+    ax.set_title(
+        "Cluster - Programming Tag Heatmap"
+    )
+
+    ax.set_xlabel("Programming Tags")
+    ax.set_ylabel("Cluster ID")
+
+    plt.setp(
+        ax.get_xticklabels(),
+        rotation=45,
+        ha="right"
+    )
+
+    plt.setp(
+        ax.get_yticklabels(),
+        rotation=0
+    )
+
+    fig.tight_layout()
+
+    save_figure(
+        fig,
+        output_dir,
+        "fig_cluster_tag_heatmap.png"
+    )
+
+
