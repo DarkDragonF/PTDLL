@@ -448,3 +448,108 @@ def plot_svd_2d(exports_dir, output_dir):
     )
 
 
+
+def build_cluster_profiles(
+    terms, tags, questions, output_dir
+):
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    total = int(terms["cluster_size"].sum())
+
+    if total <= 0:
+        raise ValueError("Invalid total cluster size")
+
+    records = []
+
+    for _, row in terms.sort_values(
+        "cluster_id"
+    ).iterrows():
+
+        cluster_id = int(row["cluster_id"])
+        cluster_size = int(row["cluster_size"])
+
+        cluster_tags = (
+            tags[tags["cluster_id"] == cluster_id]
+            .sort_values("rank")
+            .head(5)
+        )
+
+        cluster_questions = (
+            questions[
+                questions["cluster_id"] == cluster_id
+            ]
+            .sort_values("rank")
+            .head(3)
+        )
+
+        top_terms = ", ".join(
+            str(x) for x in row["top_terms"][:10]
+        )
+
+        top_tags = ", ".join(
+            cluster_tags["tag"].astype(str)
+        )
+
+        examples = " / ".join(
+            cluster_questions["title"].astype(str)
+        )
+
+        records.append({
+            "cluster_id": cluster_id,
+            "cluster_size": cluster_size,
+            "percentage": round(
+                cluster_size / total * 100, 2
+            ),
+            "top_terms": top_terms,
+            "top_tags": top_tags,
+            "sample_questions": examples
+        })
+
+    profiles = pd.DataFrame(records)
+
+    profiles.to_csv(
+        output_dir / "cluster_profiles.csv",
+        index=False,
+        encoding="utf-8-sig"
+    )
+
+    def escape_markdown(value):
+        return (
+            str(value)
+            .replace("|", r"\|")
+            .replace("\n", " ")
+            .replace("\r", " ")
+        )
+
+    with open(
+        output_dir / "cluster_profiles.md",
+        "w",
+        encoding="utf-8"
+    ) as file:
+
+        file.write("# Cluster Profiles\n\n")
+
+        file.write(
+            "| Cluster | Size | Percentage (%) | "
+            "Top Terms | Top Tags | Sample Questions |\n"
+        )
+
+        file.write(
+            "|---|---:|---:|---|---|---|\n"
+        )
+
+        for record in records:
+            line = " | ".join(
+                escape_markdown(value)
+                for value in record.values()
+            )
+
+            file.write("| " + line + " |\n")
+
+    print("[OK] Saved cluster_profiles.csv")
+    print("[OK] Saved cluster_profiles.md")
+
+    return profiles
+
+
