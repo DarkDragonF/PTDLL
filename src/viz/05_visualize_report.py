@@ -203,3 +203,55 @@ def plot_elbow_silhouette(metrics, output_dir):
         "fig_elbow_silhouette.png"
     )
 
+
+
+def plot_cluster_sizes(terms, output_dir):
+    data = terms.sort_values("cluster_id")
+
+    total = data["cluster_size"].sum()
+
+    if total <= 0:
+        raise ValueError("Invalid cluster size")
+
+    fig, ax = plt.subplots(figsize=(13, 6))
+
+    colors = sns.color_palette(
+        "viridis",
+        n_colors=len(data)
+    )
+
+    bars = ax.bar(
+        data["cluster_id"].astype(str),
+        data["cluster_size"],
+        color=colors
+    )
+
+    labels = [
+        f"{size:,}\n({size / total:.1%})"
+        for size in data["cluster_size"]
+    ]
+
+    ax.bar_label(
+        bars,
+        labels=labels,
+        padding=4,
+        fontsize=9
+    )
+
+    ax.set_title(
+        f"Cluster Size Distribution (N = {total:,})"
+    )
+
+    ax.set_xlabel("Cluster ID")
+    ax.set_ylabel("Number of Questions")
+    ax.margins(y=0.20)
+
+    fig.tight_layout()
+
+    save_figure(
+        fig,
+        output_dir,
+        "fig_cluster_sizes.png"
+    )
+
+
