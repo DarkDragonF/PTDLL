@@ -42,5 +42,14 @@ for name in "${FILES[@]}"; do
     echo "[OK] $name"
 done
 
+echo "[Export] Exporting TF-IDF sample..."
+
+spark-submit \
+    --master "local[2]" \
+    --driver-memory 1g \
+    /workspace/src/viz/export_svd_sample.py \
+    --sample-size 3000 \
+    --output "$OUT_DIR/svd_sample.jsonl"
+    
 echo "[Export] All results exported successfully."
 ls -lh "$OUT_DIR"
