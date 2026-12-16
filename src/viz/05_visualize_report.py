@@ -135,3 +135,71 @@ def save_figure(fig, output_dir, filename):
     plt.close(fig)
 
     print(f"[OK] Saved {filename}")
+
+
+
+def plot_elbow_silhouette(metrics, output_dir):
+    data = metrics[
+        metrics["experiment"] == "KMeans"
+    ].sort_values("k")
+
+    if data.empty:
+        raise ValueError("Missing KMeans metrics")
+
+    fig, axes = plt.subplots(
+        1, 2, figsize=(13, 5)
+    )
+
+    axes[0].plot(
+        data["k"],
+        data["training_cost"],
+        marker="o",
+        linewidth=2,
+        color="#2563EB"
+    )
+
+    axes[0].set_title("Elbow Method")
+    axes[0].set_xlabel("Number of Clusters (K)")
+    axes[0].set_ylabel("Training Cost")
+    axes[0].set_xticks(data["k"])
+
+    axes[1].plot(
+        data["k"],
+        data["silhouette_cosine"],
+        marker="o",
+        linewidth=2,
+        color="#16A34A"
+    )
+
+    axes[1].set_title("Silhouette Score")
+    axes[1].set_xlabel("Number of Clusters (K)")
+    axes[1].set_ylabel("Cosine Silhouette")
+    axes[1].set_xticks(data["k"])
+
+    valid = data.dropna(
+        subset=["silhouette_cosine"]
+    )
+
+    if not valid.empty:
+        best = valid.loc[
+            valid["silhouette_cosine"].idxmax()
+        ]
+
+        axes[1].axvline(
+            best["k"],
+            color="red",
+            linestyle="--",
+            label=f"Highest score: K={int(best['k'])}"
+        )
+
+        axes[1].legend()
+
+    fig.suptitle("K-Means Model Evaluation")
+    fig.tight_layout()
+
+    save_figure(
+        fig,
+        output_dir,
+        "fig_elbow_silhouette.png"
+    )
+
