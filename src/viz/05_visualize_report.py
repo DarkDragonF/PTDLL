@@ -553,3 +553,116 @@ def build_cluster_profiles(
     return profiles
 
 
+
+def export_evaluation(metrics, external, output_dir):
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    metrics.sort_values(
+        ["experiment", "k"]
+    ).to_csv(
+        output_dir / "algorithm_comparison.csv",
+        index=False,
+        encoding="utf-8-sig"
+    )
+
+    descriptions = {
+        "n_single_label_eval": "Evaluation sample size",
+        "purity": "Cluster purity",
+        "nmi": "Normalized Mutual Information",
+        "ari": "Adjusted Rand Index",
+        "v_measure": "V-measure"
+    }
+
+    missing = set(descriptions) - set(external)
+
+    if missing:
+        raise ValueError(
+            f"Missing evaluation metrics: {sorted(missing)}"
+        )
+
+    rows = [
+        {
+            "metric": name,
+            "value": external[name],
+            "description": description
+        }
+        for name, description in descriptions.items()
+    ]
+
+    pd.DataFrame(rows).to_csv(
+        output_dir / "evaluation_summary.csv",
+        index=False,
+        encoding="utf-8-sig"
+    )
+
+    print("[OK] Saved algorithm_comparison.csv")
+    print("[OK] Saved evaluation_summary.csv")
+
+
+
+
+def main():
+    args = parse_args()
+
+    print("=" * 50)
+    print("STAGE 5 - VISUALIZATION AND REPORTING")
+    print("=" * 50)
+
+    metrics, terms, tags, questions, external = (
+        load_data(args.exports_dir)
+    )
+
+    if not (
+        Path(args.exports_dir) / "svd_sample.jsonl"
+    ).is_file():
+        raise FileNotFoundError(
+            "Missing svd_sample.jsonl. Run HDFS export first."
+        )
+
+    plot_elbow_silhouette(
+        metrics,
+        args.figures_dir
+    )
+
+    plot_cluster_sizes(
+        terms,
+        args.figures_dir
+    )
+
+    plot_tag_heatmap(
+        tags,
+        args.figures_dir
+    )
+
+    plot_svd_2d(
+        args.exports_dir,
+        args.figures_dir
+    )
+
+    build_cluster_profiles(
+        terms,
+        tags,
+        questions,
+        args.tables_dir
+    )
+
+    export_evaluation(
+        metrics,
+        external,
+        args.tables_dir
+    )
+
+    print("=" * 50)
+    print("STAGE 5 COMPLETED SUCCESSFULLY")
+    print(f"Figures: {args.figures_dir}")
+    print(f"Tables: {args.tables_dir}")
+    print("=" * 50)
+
+
+if __name__ == "__main__":
+    main()
+
+
+
+
