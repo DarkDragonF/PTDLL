@@ -100,6 +100,8 @@ class TestInfraConfig(unittest.TestCase):
         )
         self.assertIn("8gb", paths.RESOURCE_PROFILES)
         self.assertIn("16gb", paths.RESOURCE_PROFILES)
+        self.assertEqual(paths.RESOURCE_PROFILES["8gb"]["yarn_vcores"], 4)
+        self.assertEqual(paths.RESOURCE_PROFILES["16gb"]["yarn_vcores"], 6)
         self.assertEqual(paths.DEFAULT_BEST_K, 12)
         self.assertEqual(paths.MIN_TOKEN_COUNT, 3)
 
@@ -164,6 +166,10 @@ class TestInfraConfig(unittest.TestCase):
                 )
                 self.assertLessEqual(total_yarn_alloc, nm_mem)
 
+                nm_vcores = int(yarn["yarn.nodemanager.resource.cpu-vcores"])
+                exec_cores = int(spark["spark.executor.cores"])
+                self.assertLessEqual(1 + num_exec * exec_cores, nm_vcores)
+
     def test_docker_compose_structure(self) -> None:
         compose = yaml.safe_load((ROOT_DIR / "docker-compose.yml").read_text(encoding="utf-8"))
         services = compose["services"]
@@ -187,9 +193,12 @@ class TestInfraConfig(unittest.TestCase):
 
     def test_dockerfile_and_requirements(self) -> None:
         dockerfile_text = (ROOT_DIR / "docker" / "spark-client" / "Dockerfile").read_text(encoding="utf-8")
+        self.assertIn("ubuntu:22.04", dockerfile_text)
+        self.assertIn("openjdk-11", dockerfile_text)
         self.assertIn("apache/hadoop:3.3.6", dockerfile_text)
         self.assertIn("apache/spark:3.5.3-scala2.12-java11-python3-ubuntu", dockerfile_text)
         self.assertIn("COPY --from=hadoop-dist /opt/hadoop /opt/hadoop", dockerfile_text)
+        self.assertIn("COPY --from=spark-dist /opt/spark /opt/spark", dockerfile_text)
         self.assertIn("docker/entrypoint.sh", dockerfile_text)
         self.assertIn("HADOOP_CONF_DIR=/opt/hadoop/etc/hadoop", dockerfile_text)
         self.assertIn("YARN_CONF_DIR=/opt/hadoop/etc/hadoop", dockerfile_text)
@@ -197,6 +206,7 @@ class TestInfraConfig(unittest.TestCase):
 
         req_text = (ROOT_DIR / "requirements.txt").read_text(encoding="utf-8")
         self.assertIn("pyspark==3.5.3", req_text)
+        self.assertIn("pyyaml", req_text.lower())
         self.assertRegex(req_text, r"numpy>=1\.26\.0,<2\.0\.0")
 
     def test_gitignore_rules(self) -> None:
@@ -221,6 +231,7 @@ class TestInfraConfig(unittest.TestCase):
             ROOT_DIR / "scripts" / "01_hdfs_ingest.sh",
             ROOT_DIR / "scripts" / "run_all_pipeline.sh",
             ROOT_DIR / "scripts" / "check_cluster_health.sh",
+            ROOT_DIR / "scripts" / "export_results_from_hdfs.sh",
         ]
         lf_paths.extend(sorted((ROOT_DIR / "configs").rglob("*.xml")))
         lf_paths.extend(sorted((ROOT_DIR / "configs").rglob("*.conf")))
@@ -234,10 +245,14 @@ class TestInfraConfig(unittest.TestCase):
             "scripts/01_hdfs_ingest.sh",
             "scripts/run_all_pipeline.sh",
             "scripts/check_cluster_health.sh",
+            "scripts/export_results_from_hdfs.sh",
         ):
             text = (ROOT_DIR / sh_rel).read_text(encoding="utf-8")
             self.assertTrue(text.startswith("#!/usr/bin/env bash\n"), f"{sh_rel} missing bash shebang")
             self.assertIn("set -euo pipefail", text, f"{sh_rel} missing strict mode")
+
+        run_all_text = (ROOT_DIR / "scripts" / "run_all_pipeline.sh").read_text(encoding="utf-8")
+        self.assertIn("--py-files", run_all_text)
 
 
 if __name__ == "__main__":

@@ -34,7 +34,7 @@ outputs/figures/*.png (300 DPI) + outputs/tables/cluster_profiles.{csv,md}
 ```
 
 ### Kiến trúc cụm Docker (`docker-compose.yml`)
-Tất cả 5 container (`namenode`, `datanode`, `resourcemanager`, `nodemanager`, `spark-client`) dùng chung một unified image (`stacksample-hadoop-spark:3.5.3` xây từ `apache/hadoop:3.3.6` + `apache/spark:3.5.3-scala2.12-java11-python3-ubuntu`) để đảm bảo đồng bộ **Java 11**, **Python 3**, các thư viện `requirements.txt` và CLI `hdfs`/`yarn`/`spark-submit` trên toàn cụm.
+Tất cả 5 container (`namenode`, `datanode`, `resourcemanager`, `nodemanager`, `spark-client`) dùng chung một unified image (`stacksample-hadoop-spark:3.5.3` xây từ `ubuntu:22.04` + `apache/hadoop:3.3.6` + `apache/spark:3.5.3-scala2.12-java11-python3-ubuntu`) để đảm bảo đồng bộ **Java 11**, **Python 3.10**, các thư viện `requirements.txt` và CLI `hdfs`/`yarn`/`spark-submit` trên toàn cụm.
 
 ---
 
@@ -53,7 +53,7 @@ Tất cả 5 container (`namenode`, `datanode`, `resourcemanager`, `nodemanager`
 ## 3. Yêu cầu môi trường & Profile tài nguyên (8 GB vs 16 GB RAM)
 
 - **Docker Desktop** (Windows bật WSL2) hoặc Linux/macOS + Docker Compose v2
-- **Hadoop 3.3.6** (HDFS + YARN), **OpenJDK 11**, **Apache Spark 3.5.3**, **Python 3.10/3.11** (cục bộ chạy Python >= 3.10, `numpy<2.0.0` cho `pyspark==3.5.3`)
+- **Hadoop 3.3.6** (HDFS + YARN), **OpenJDK 11**, **Apache Spark 3.5.3**, **Python 3.10** trong Docker (cục bộ hỗ trợ Python 3.10–3.11, `numpy<2.0.0` cho `pyspark==3.5.3`)
 - **Ổ cứng trống:** Tối thiểu 20 GB
 
 | Thông số | Profile A — Laptop **8 GB RAM** (`configs/profiles/8gb/`) | Profile B — Laptop **16 GB RAM** (Mặc định `configs/`) |
@@ -61,7 +61,7 @@ Tất cả 5 container (`namenode`, `datanode`, `resourcemanager`, `nodemanager`
 | **Quy mô mẫu (`--sample-size`)** | `50000` | `100000` – `200000` |
 | **`yarn.nodemanager.resource.memory-mb`** | `4096` | `8192` |
 | **`yarn.scheduler.maximum-allocation-mb`** | `3072` | `4096` |
-| **`yarn.nodemanager.resource.cpu-vcores`** | `2` | `4` |
+| **`yarn.nodemanager.resource.cpu-vcores`** | `4` | `6` |
 | **Spark Driver / Executor** | `--driver-memory 1g`, `1 × 1g` (2 cores, overhead `384m`) | `--driver-memory 2g`, `2 × 2g` (2 cores/exec, overhead `512m`) |
 | **`spark.sql.shuffle.partitions`** | `16` | `32` |
 | **`vocabSize` TF-IDF** | `10000` | `15000` |
@@ -177,5 +177,5 @@ docker compose down
 - Mỗi thành viên code trên nhánh `feat/...` riêng và mở Pull Request vào `main`.
 - Chạy kiểm thử hạ tầng cục bộ trước khi push:
   ```bash
-  python -m unittest discover -s tests -p "test_*.py" -v
+  python -m pytest -v
   ```

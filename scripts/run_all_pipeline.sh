@@ -120,7 +120,7 @@ EXEC_OVERHEAD="${EXEC_OVERHEAD_OVERRIDE:-$DEFAULT_EXEC_OVERHEAD}"
 SHUFFLE_PARTS="${SHUFFLE_PARTS_OVERRIDE:-$DEFAULT_SHUFFLE_PARTS}"
 VOCAB_SIZE="${VOCAB_SIZE:-$DEFAULT_VOCAB_SIZE}"
 
-for cmd in spark-submit hdfs yarn; do
+for cmd in spark-submit hdfs yarn python3; do
   if ! command -v "$cmd" >/dev/null 2>&1; then
     echo "ERROR: Không tìm thấy lệnh '$cmd'. Hãy chạy bên trong container spark-client." >&2
     exit 1
@@ -153,6 +153,28 @@ elif [ "$FROM_STAGE" -eq 4 ]; then
   check_hdfs_exists /stacksample/raw/Tags.csv
 fi
 
+SRC_ZIP="$(mktemp /tmp/stacksample_src_XXXXXX.zip)"
+cleanup() {
+  rm -f "$SRC_ZIP"
+}
+trap cleanup EXIT
+
+python3 - /workspace/src "$SRC_ZIP" <<'PY'
+import sys
+import zipfile
+from pathlib import Path
+
+src_dir = Path(sys.argv[1])
+zip_path = Path(sys.argv[2])
+with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+    for item in sorted(src_dir.rglob("*")):
+        if not item.is_file():
+            continue
+        if "__pycache__" in item.parts or item.suffix in {".pyc", ".pyo"}:
+            continue
+        zf.write(item, (Path("src") / item.relative_to(src_dir)).as_posix())
+PY
+
 COMMON_SUBMIT_OPTS=(
   --master yarn
   --deploy-mode client
@@ -166,6 +188,7 @@ COMMON_SUBMIT_OPTS=(
   --conf "spark.driver.bindAddress=0.0.0.0"
   --conf "spark.pyspark.python=/usr/bin/python3"
   --conf "spark.pyspark.driver.python=/usr/bin/python3"
+  --py-files "$SRC_ZIP"
 )
 
 echo "=== Cấu hình thực thi (Profile: $PROFILE) ==="

@@ -1,4 +1,3 @@
-
 # NGHIỆM THU NHIỆM VỤ THÀNH VIÊN 5
 
 ## 1. Thông tin thành viên
@@ -7,14 +6,11 @@
 - Thành viên: TV5
 - Dự án: StackSample Topic Clustering on Hadoop Ecosystem
 - Vai trò: Trực quan hóa và tổng hợp báo cáo
-- Nhánh Git: feat/viz-reporting
+- Nhánh Git: `feat/viz-reporting` (cập nhật hoàn thiện Stage 5 theo quy ước `HUONG_DAN`)
 
 ## 2. Mục tiêu nhiệm vụ
 
-Xây dựng Stage 5 nhằm chuyển đổi kết quả phân cụm
-câu hỏi lập trình từ Hadoop HDFS và Apache Spark
-thành các biểu đồ, bảng thống kê và dữ liệu phục vụ
-phân tích, báo cáo và đánh giá mô hình.
+Xây dựng Stage 5 nhằm chuyển đổi kết quả phân cụm câu hỏi lập trình từ Hadoop HDFS và Apache Spark thành bộ biểu đồ 300 DPI tiếng Việt, bảng hồ sơ cụm và bảng tổng hợp chỉ số đánh giá phục vụ báo cáo Word.
 
 ## 3. Công nghệ sử dụng
 
@@ -31,88 +27,61 @@ phân tích, báo cáo và đánh giá mô hình.
 
 ## 4. Các chức năng triển khai
 
-### 4.1. Xuất dữ liệu từ HDFS
+### 4.1. Xuất dữ liệu từ HDFS (`scripts/export_results_from_hdfs.sh`)
 
-Hoàn thiện script export_results_from_hdfs.sh
-để kiểm tra sự tồn tại của dữ liệu đầu vào và
-xuất kết quả phân cụm về máy cục bộ.
+- Kiểm tra sẵn có CLI `hdfs` và `spark-submit`.
+- Kiểm tra sự tồn tại trên HDFS của 5 tệp trong `/stacksample/results/` cùng `/stacksample/features/tfidf_features.parquet`.
+- Kéo `metrics_summary.csv` (tự nhận diện thư mục `-getmerge` hoặc tệp đơn `-get`), `cluster_top_terms.parquet`, `cluster_top_tags.parquet`, `cluster_sample_questions.parquet`, `external_eval_metrics.json` về `outputs/hdfs_exports/`.
+- Gọi `src/viz/export_svd_sample.py` trích mẫu mặc định **5.000** vector TF-IDF thưa (hỗ trợ chỉnh qua `SVD_SAMPLE_SIZE`) lưu thành `svd_sample.jsonl`.
 
-### 4.2. Đọc và kiểm tra dữ liệu
+### 4.2. Đọc và kiểm tra dữ liệu (`load_data`)
 
-Hỗ trợ đọc CSV, Parquet và JSON.
-Kiểm tra sự tồn tại của các file và schema dữ liệu
-trước khi thực hiện trực quan hóa.
+- Đọc CSV, Parquet và JSON.
+- Kiểm tra sự tồn tại của tệp và đầy đủ schema cột chuẩn trước khi trực quan hóa.
 
-### 4.3. Elbow và Silhouette
+### 4.3. Elbow và Silhouette (`fig_elbow_silhouette.png`)
 
-Biểu diễn Training Cost và Silhouette Score
-theo các giá trị K được khảo sát.
+- Biểu diễn Training Cost (Elbow) và Silhouette Score (Cosine) theo các giá trị `K` của `KMeans`, đánh dấu giá trị `K` đạt Silhouette cao nhất.
 
-Hỗ trợ đánh giá và lựa chọn số lượng cụm phù hợp.
+### 4.4. Phân bố kích thước cụm (`fig_cluster_sizes.png`)
 
-### 4.4. Phân bố kích thước cụm
+- Vẽ biểu đồ **thanh ngang** (`barh`) thể hiện số lượng và tỷ lệ phần trăm câu hỏi trong từng cụm để nhận diện mức độ cân bằng cụm.
 
-Thống kê số lượng và tỷ trọng câu hỏi
-thuộc từng cụm.
+### 4.5. Heatmap các tag đặc trưng (`fig_cluster_tag_heatmap.png`)
 
-Hỗ trợ nhận diện tình trạng mất cân bằng cụm.
+- Biểu diễn tỷ lệ xuất hiện của **Top-10** tag lập trình phổ biến nhất (tùy chỉnh qua `--top-tags-heatmap`) qua toàn bộ `K` cụm.
+- Các ô không nằm trong Top-N được mask riêng thay vì điền mặc định bằng 0, đồng thời giữ đủ hàng cho mọi cụm.
 
-### 4.5. Heatmap các tag đặc trưng
+### 4.6. Truncated SVD 2D (`fig_svd_2d.png`)
 
-Biểu diễn tỷ lệ xuất hiện của các tag lập trình
-trong từng cụm, hỗ trợ xác định chủ đề.
+- Kết hợp vector TF-IDF và nhãn cụm thông qua `id` bằng `xxhash64(id, seed)`.
+- Lấy mẫu mặc định 5.000 vector và lưu dưới dạng thưa (`svd_sample.jsonl`).
+- Dùng `TruncatedSVD(n_components=2, random_state=42)` giảm chiều xuống không gian 2D và vẽ scatter plot theo cụm.
 
-Các ô không có dữ liệu Top-N không được mặc định
-là tỷ lệ bằng 0.
+### 4.7. Tổng hợp hồ sơ cụm (`cluster_profiles.csv` và `cluster_profiles.md`)
 
-### 4.6. Truncated SVD
+Xuất bảng hồ sơ `K` cụm với đúng 6 cột chuẩn:
+- `cluster_id`
+- `cluster_size`
+- `pct`
+- `top_10_terms`
+- `top_5_tags`
+- `sample_titles`
 
-Kết hợp vector TF-IDF và nhãn cụm thông qua ID.
+### 4.8. Tổng hợp chỉ số đánh giá (`algorithm_comparison.csv` và `evaluation_summary.csv`)
 
-Lấy mẫu tối đa 3000 vector và lưu dưới dạng thưa.
-
-Sử dụng Truncated SVD để giảm chiều dữ liệu
-xuống không gian hai chiều.
-
-Trực quan hóa các cụm bằng Scatter Plot.
-
-### 4.7. Tổng hợp hồ sơ cụm
-
-Tổng hợp các thông tin:
-
-- Mã cụm
-- Kích thước cụm
-- Tỷ trọng
-- Từ khóa đặc trưng
-- Tag phổ biến
-- Câu hỏi đại diện
-
-Xuất kết quả dưới dạng CSV và Markdown.
-
-### 4.8. Tổng hợp chỉ số đánh giá
-
-Tổng hợp kết quả so sánh thuật toán và các chỉ số:
-
-- Training Cost
-- Silhouette Score
-- Runtime
-- Purity
-- NMI
-- ARI
-- V-measure
-
-Các chỉ số đánh giá ngoài được tính trên
-tập con có nhãn tham chiếu đơn.
+- `algorithm_comparison.csv`: so sánh `KMeans` theo các giá trị `K` và `BisectingKMeans` (Training Cost, Cosine Silhouette, thời gian chạy `runtime_sec`).
+- `evaluation_summary.csv`: tổng hợp `n_single_label_eval`, `top_tags_used`, `purity`, `nmi`, `ari`, `v_measure`.
 
 ## 5. Kiến trúc xử lý
 
-HDFS
-  -> Export results
-  -> Local data validation
-  -> Visualization and dimensionality reduction
-  -> Cluster profiling
-  -> Evaluation summary
-  -> PNG, CSV and Markdown reports
+```text
+HDFS (/stacksample/results/* & /stacksample/features/tfidf_features.parquet)
+  -> scripts/export_results_from_hdfs.sh + src/viz/export_svd_sample.py
+  -> outputs/hdfs_exports/
+  -> src/viz/05_visualize_report.py (Validation -> 4 biểu đồ 300 DPI -> Cluster Profiles -> Evaluation Tables)
+  -> outputs/figures/*.png & outputs/tables/*.{csv,md}
+```
 
 ## 6. Hướng dẫn thực thi
 
@@ -121,9 +90,6 @@ HDFS
 ```bash
 pip install -r requirements.txt
 ```
-
-Môi trường Python cục bộ phải sử dụng các phiên bản
-NumPy và PyArrow tương thích.
 
 ### 6.2. Xuất dữ liệu từ HDFS
 
@@ -140,71 +106,41 @@ python src/viz/05_visualize_report.py
 ### 6.4. Kiểm thử
 
 ```bash
-python tests/test_visualization.py
-python tests/test_stage5_pipeline.py
+python -m pytest -v tests/test_stage5_viz.py
+# Hoặc bằng unittest:
+python -m unittest tests/test_stage5_viz.py -v
 ```
 
-## 7. Kết quả trực quan hóa
+## 7. Kết quả trực quan hóa (sinh sau khi chạy dữ liệu thật)
+
+> **Ghi chú:** Các ảnh PNG và bảng CSV/Markdown dưới đây sẽ được sinh vào `outputs/figures/` và `outputs/tables/` sau khi chạy trọn bộ pipeline trên dữ liệu StackSample thật (hiện nhánh `main` chưa lưu file kết quả chạy thật).
 
 ### 7.1. Elbow và Silhouette
-
-![Elbow and Silhouette](../outputs/figures/fig_elbow_silhouette.png)
+- `outputs/figures/fig_elbow_silhouette.png`
 
 ### 7.2. Phân bố kích thước cụm
-
-![Cluster Sizes](../outputs/figures/fig_cluster_sizes.png)
+- `outputs/figures/fig_cluster_sizes.png`
 
 ### 7.3. Heatmap các tag
-
-![Tag Heatmap](../outputs/figures/fig_cluster_tag_heatmap.png)
+- `outputs/figures/fig_cluster_tag_heatmap.png`
 
 ### 7.4. Truncated SVD 2D
-
-![SVD Visualization](../outputs/figures/fig_svd_2d.png)
+- `outputs/figures/fig_svd_2d.png`
 
 ### 7.5. Các bảng kết quả
-
-- [Cluster Profiles CSV](../outputs/tables/cluster_profiles.csv)
-- [Cluster Profiles Markdown](../outputs/tables/cluster_profiles.md)
-- [Algorithm Comparison](../outputs/tables/algorithm_comparison.csv)
-- [Evaluation Summary](../outputs/tables/evaluation_summary.csv)
+- `outputs/tables/cluster_profiles.csv`
+- `outputs/tables/cluster_profiles.md`
+- `outputs/tables/algorithm_comparison.csv`
+- `outputs/tables/evaluation_summary.csv`
 
 ## 8. Kiểm thử và nghiệm thu
 
 | Nội dung | Trạng thái |
 |---|---|
-| Kiểm tra cú pháp Python | Chưa xác nhận |
-| Đọc CSV, Parquet và JSON | Chưa xác nhận |
-| Kiểm thử ba biểu đồ cơ bản | Chưa xác nhận |
-| Kiểm thử SVD | Chưa xác nhận |
-| Kiểm tra ảnh 300 DPI | Chưa xác nhận |
-| Kiểm tra tổng hợp hồ sơ cụm | Chưa xác nhận |
-| Kiểm thử pipeline giả lập | Chưa xác nhận |
-| Kiểm thử dữ liệu thực tế | Chưa xác nhận |
-
-## 9. Ưu điểm
-
-- Tự động hóa quy trình trực quan hóa kết quả.
-- Hạn chế bộ nhớ bằng vector thưa và lấy mẫu.
-- Biểu đồ 300 DPI phục vụ báo cáo.
-- Hỗ trợ kiểm thử độc lập bằng dữ liệu giả lập.
-- Hỗ trợ giải thích chủ đề của các cụm.
-
-## 10. Hạn chế
-
-- Phụ thuộc kết quả Stage 3 và Stage 4.
-- SVD hai chiều có thể làm mất thông tin.
-- Tags chỉ được sử dụng để hậu kiểm và giải thích.
-- Kết quả trực quan phụ thuộc chất lượng phân cụm.
-- Tập mẫu SVD có thể không đại diện đầy đủ
-  cho tất cả các cụm.
-
-## 11. Kết luận
-
-Stage 5 được xây dựng nhằm hoàn thiện công đoạn
-trực quan hóa và phân tích kết quả của hệ thống
-phân cụm câu hỏi lập trình trên hệ sinh thái Hadoop
-và Apache Spark.
-
-Trạng thái nghiệm thu cuối cùng được xác định
-dựa trên kết quả kiểm thử và chạy dữ liệu thực tế.
+| Kiểm tra cú pháp Python (`py_compile`) | Đã xác nhận (Pass) |
+| Kiểm tra cú pháp & định dạng LF (`export_results_from_hdfs.sh`) | Đã xác nhận (Pass) |
+| Đọc CSV, Parquet, JSON và kiểm tra lỗi thiếu tệp/thiếu cột | Đã xác nhận qua `test_stage5_viz.py` (Pass) |
+| Sinh 4 biểu đồ tiếng Việt chuẩn 300 DPI trên dữ liệu giả lập | Đã xác nhận qua `test_stage5_viz.py` (Pass) |
+| Kiểm thử tổng hợp `cluster_profiles.{csv,md}` và `evaluation_summary.csv` | Đã xác nhận qua `test_stage5_viz.py` (Pass) |
+| Kiểm thử `export_svd_sample.py` trên Spark local | Chờ môi trường có PySpark (đã chuẩn bị `TestExportSvdSpark`) |
+| Chạy tích hợp trên dữ liệu StackSample thực tế từ HDFS | Chờ chạy toàn tuyến trên cụm Docker |

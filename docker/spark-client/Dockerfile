@@ -1,20 +1,31 @@
-# Unified Hadoop 3.3.6 + Spark 3.5.3 + Java 11 + Python 3 runtime
-# Guarantees identical Java, Python, pip packages, and Hadoop/Spark CLIs
+# Unified Hadoop 3.3.6 + Spark 3.5.3 + Java 11 + Python 3.10 runtime
+# Guarantees identical Java, Python 3.10, pip packages, and Hadoop/Spark CLIs
 # across NameNode, DataNode, ResourceManager, NodeManager, and spark-client.
 
 FROM --platform=linux/amd64 apache/hadoop:3.3.6 AS hadoop-dist
 
-FROM apache/spark:3.5.3-scala2.12-java11-python3-ubuntu
+FROM --platform=linux/amd64 apache/spark:3.5.3-scala2.12-java11-python3-ubuntu AS spark-dist
+
+FROM --platform=linux/amd64 ubuntu:22.04
 
 USER root
 
+ENV DEBIAN_FRONTEND=noninteractive
+
 RUN apt-get update && apt-get install -y --no-install-recommends \
+    openjdk-11-jdk-headless \
+    python3 \
+    python3-pip \
     curl \
     procps \
     netcat-openbsd \
-    && rm -rf /var/lib/apt/lists/*
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /opt/java \
+    && ln -sfn "/usr/lib/jvm/java-11-openjdk-$(dpkg --print-architecture)" /opt/java/openjdk
 
 COPY --from=hadoop-dist /opt/hadoop /opt/hadoop
+COPY --from=spark-dist /opt/spark /opt/spark
 
 # Configure JAVA_HOME and Java 11 module opens for Hadoop 3.3.6 daemons
 RUN sed -i '/^[[:space:]]*export[[:space:]]\+JAVA_HOME=/d' /opt/hadoop/etc/hadoop/hadoop-env.sh && \
@@ -33,7 +44,8 @@ RUN mkdir -p \
 WORKDIR /workspace
 
 COPY requirements.txt /tmp/requirements.txt
-RUN python3 -m pip install --no-cache-dir -r /tmp/requirements.txt
+RUN python3 -m pip install --no-cache-dir --upgrade pip && \
+    python3 -m pip install --no-cache-dir -r /tmp/requirements.txt
 
 COPY docker/entrypoint.sh /usr/local/bin/cluster-entrypoint.sh
 RUN sed -i 's/\r$//' /usr/local/bin/cluster-entrypoint.sh && \

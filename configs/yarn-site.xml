@@ -16,7 +16,7 @@
     <name>yarn.nodemanager.log-dirs</name>
     <value>/tmp/hadoop-yarn/logs</value>
   </property>
-  <!-- Profile B mặc định (Laptop 16 GB RAM): 8192 MB, max-alloc 4096 MB, 4 vcores.
+  <!-- Profile B mặc định (Laptop 16 GB RAM): 8192 MB, max-alloc 4096 MB, 6 vcores.
        Nếu máy 8 GB RAM (Profile A), dùng configs/profiles/8gb/yarn-site.xml. -->
   <property>
     <name>yarn.nodemanager.resource.memory-mb</name>
@@ -32,7 +32,7 @@
   </property>
   <property>
     <name>yarn.nodemanager.resource.cpu-vcores</name>
-    <value>4</value>
+    <value>6</value>
   </property>
   <!-- Tắt kiểm tra bộ nhớ ảo (vmem) vì JVM trong Docker/WSL2 cấp phát không gian địa chỉ ảo lớn hơn RAM thực -->
   <property>
