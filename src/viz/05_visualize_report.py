@@ -332,3 +332,119 @@ def plot_tag_heatmap(tags, output_dir):
     )
 
 
+
+def plot_svd_2d(exports_dir, output_dir):
+    path = Path(exports_dir) / "svd_sample.jsonl"
+
+    if not path.is_file():
+        raise FileNotFoundError(
+            f"Missing SVD input: {path}"
+        )
+
+    with path.open(encoding="utf-8") as file:
+        records = [
+            json.loads(line)
+            for line in file
+            if line.strip()
+        ]
+
+    if len(records) < 2:
+        raise ValueError("Not enough vectors for SVD")
+
+    n_features = int(records[0]["size"])
+
+    if n_features < 2:
+        raise ValueError("SVD requires at least 2 features")
+
+    values = []
+    indices = []
+    indptr = [0]
+    labels = []
+
+    for record in records:
+        if int(record["size"]) != n_features:
+            raise ValueError("Inconsistent vector dimensions")
+
+        idx = record["indices"]
+        val = record["values"]
+
+        if len(idx) != len(val):
+            raise ValueError("Invalid sparse vector")
+
+        if any(i < 0 or i >= n_features for i in idx):
+            raise ValueError("Invalid feature index")
+
+        if not np.isfinite(val).all():
+            raise ValueError("Invalid feature value")
+
+        indices.extend(idx)
+        values.extend(val)
+        indptr.append(len(values))
+        labels.append(int(record["cluster_id"]))
+
+    matrix = csr_matrix(
+        (values, indices, indptr),
+        shape=(len(records), n_features),
+        dtype=np.float64
+    )
+
+    svd = TruncatedSVD(
+        n_components=2,
+        random_state=42
+    )
+
+    coordinates = svd.fit_transform(matrix)
+
+    data = pd.DataFrame({
+        "SVD1": coordinates[:, 0],
+        "SVD2": coordinates[:, 1],
+        "cluster_id": labels
+    })
+
+    data["cluster_id"] = data["cluster_id"].astype(str)
+
+    fig, ax = plt.subplots(figsize=(12, 8))
+
+    sns.scatterplot(
+        data=data,
+        x="SVD1",
+        y="SVD2",
+        hue="cluster_id",
+        hue_order=[
+            str(i) for i in sorted(set(labels))
+        ],
+        palette="tab20",
+        alpha=0.65,
+        s=25,
+        linewidth=0,
+        ax=ax
+    )
+
+    explained = (
+        svd.explained_variance_ratio_.sum() * 100
+    )
+
+    ax.set_title(
+        f"Cluster Visualization using Truncated SVD\n"
+        f"N = {len(records):,} | "
+        f"Explained variance = {explained:.2f}%"
+    )
+
+    ax.set_xlabel("SVD Component 1")
+    ax.set_ylabel("SVD Component 2")
+
+    ax.legend(
+        title="Cluster ID",
+        bbox_to_anchor=(1.02, 1),
+        loc="upper left"
+    )
+
+    fig.tight_layout()
+
+    save_figure(
+        fig,
+        output_dir,
+        "fig_svd_2d.png"
+    )
+
+
