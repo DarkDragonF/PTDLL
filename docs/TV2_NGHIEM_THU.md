@@ -8,7 +8,17 @@ Stage 2 bỏ khối mã, thẻ HTML và URL trong nội dung, lấy tối đa 15
 
 ## Xem lại kết quả
 
-Mở [TV2_EDA.ipynb](TV2_EDA.ipynb) trong VS Code hoặc Jupyter với Python 3.11, DuckDB và ipykernel. Chọn **Run All**. Thư mục `data/staged` cần có `questions_sample.tsv` và thư mục `questions_clean.parquet` với các tệp `part-*.parquet`. Dữ liệu được lưu cục bộ và không nằm trong Git.
+Mở [TV2_EDA.ipynb](TV2_EDA.ipynb) trong VS Code hoặc Jupyter với Python 3.11. DuckDB và ipykernel là hai gói tùy chọn cho EDA cục bộ. Cài bằng `pip install duckdb ipykernel` rồi chọn **Run All**. Cụm Spark/Docker không cần hai gói này và `requirements.txt` không liệt kê chúng. Thư mục `data/staged` cần có `questions_sample.tsv` và thư mục `questions_clean.parquet` với các tệp `part-*.parquet`. Dữ liệu được lưu cục bộ và không nằm trong Git.
+
+### Bảng 3.1 và Hình 3.2
+
+Đặt `Questions.csv` và `Tags.csv` của StackSample trong `data/raw/` để mục 06 thống kê hai tệp gốc. Notebook đếm mỗi bản ghi CSV nhiều dòng như một câu hỏi. Khi thiếu Tags.csv, ô này hướng dẫn bổ sung tệp và bỏ qua thống kê thẻ. Các mục khác vẫn chạy với TSV và Parquet đã có.
+
+- Hình 3.2a ở mục 04 biểu diễn số token của 99.998 câu sau tiền xử lý.
+- Hình 3.2b ở mục 06 xếp hạng 20 thẻ theo lượt gắn trên toàn bộ Tags.csv. Sau khi loại thẻ null, trống hoặc NA, còn 3.750.906 trong 3.750.994 dòng, gồm 37.035 thẻ khác nhau trên 1.264.216 ID câu hỏi. Trung bình mỗi câu có thẻ nhận 2,967 lượt gắn.
+- Top-20 token ở mục 05 đếm từ trong văn bản mẫu. Thẻ chỉ dùng để mô tả dữ liệu trong notebook, không đưa vào đặc trưng phân cụm.
+
+### Chạy notebook bằng Docker
 
 Nếu kernel Windows khởi động chậm, có thể chạy trọn notebook trong Docker. Từ PowerShell ở thư mục gốc repo, chạy lệnh dưới đây. Kết quả HTML được lưu ở `data/staged/TV2_EDA.html`. Cần kết nối mạng để tải image và thư viện.
 
